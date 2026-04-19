@@ -1,0 +1,14 @@
+# cp=2 with VARLEN_LLAMA3 — the FIX. Ring rotates K/V per-document
+# using cu_seqlens derived from position_ids, so each doc's queries
+# only attend to keys from the same doc. Loss matches cp=1.
+base_model: HuggingFaceTB/SmolLM2-135M
+trust_remote_code: false
+sequence_len: 1024
+sample_packing: false
+flash_attention: true
+context_parallel_size: 2
+ring_attn_func: varlen_llama3
+seed: 1337
+micro_batch_size: 1
+bf16: true
+learning_rate: 1.0e-5

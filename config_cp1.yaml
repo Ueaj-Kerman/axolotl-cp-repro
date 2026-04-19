@@ -1,0 +1,12 @@
+# cp=1 baseline. True loss value that cp=2 configs are compared against.
+base_model: HuggingFaceTB/SmolLM2-135M
+trust_remote_code: false
+sequence_len: 1024
+sample_packing: false
+flash_attention: true
+context_parallel_size: 1
+ring_attn_func: null
+seed: 1337
+micro_batch_size: 1
+bf16: true
+learning_rate: 1.0e-5

@@ -1,0 +1,16 @@
+# cp=2 with BATCH_RING — the BUG. Axolotl defaults to this when
+# sample_packing=false, but it ignores position_id resets at
+# doc boundaries inside pre-packed sequences and rotates K/V
+# across them, mixing docs with mismatched RoPE. Loss inflates
+# ~1.8x vs the cp=1 baseline on the same seed + data.
+base_model: HuggingFaceTB/SmolLM2-135M
+trust_remote_code: false
+sequence_len: 1024
+sample_packing: false
+flash_attention: true
+context_parallel_size: 2
+ring_attn_func: batch_ring
+seed: 1337
+micro_batch_size: 1
+bf16: true
+learning_rate: 1.0e-5
