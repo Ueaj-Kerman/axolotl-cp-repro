@@ -94,29 +94,51 @@ On a 2× RTX 5090 / A100 / H100 machine:
 
 ```bash
 uv sync --extra flash-attn
-uv run python prep_data.py
+uv run python prep_data.py           # multi-doc packed (the bug case)
+uv run python prep_data.py --single  # one long doc, no boundaries (control)
 
+# Main demonstration — multi-doc packed sequences:
 ./launch.sh 1                     # baseline
 ./launch.sh 2 batch_ring          # bug:   loss inflates
 ./launch.sh 2 varlen_llama3       # fix:   loss matches baseline
+
+# No-boundary control — all three must agree:
+DATA_PATH=data/packed_single.pt ./launch.sh 1
+DATA_PATH=data/packed_single.pt ./launch.sh 2 batch_ring
+DATA_PATH=data/packed_single.pt ./launch.sh 2 varlen_llama3
 ```
 
-### Expected step-0 losses
+### Measured losses
 
-Measured on a single RTX 5090 (WSL2 + CUDA 12.8, torch 2.11.0+cu128,
-bf16 forward). Determinism verified: two runs match bitwise.
+Baseline measured on a single RTX 5090 (WSL2 + CUDA 12.8, torch
+2.11.0+cu128, bf16 forward). CP runs measured on 2×RTX 5090 (CUDA
+12.8, torch 2.9.1+cu128, flash-attn 2.8.3, axolotl 0.16.0.dev0 / 0.16.1
+branch). All runs are bitwise-deterministic across invocations.
 
-| config                                | step-0 loss | step-1 loss | ratio to cp=1 |
-|---------------------------------------|-------------|-------------|---------------|
-| `cp=1` (baseline)                     | `3.171875`  | `9.500000`  | 1.00×         |
-| `cp=2, ring_attn_func=batch_ring`     | (remote, expect ~5.7) | (remote)   | **~1.8×** (bug) |
-| `cp=2, ring_attn_func=varlen_llama3`  | (remote, expect ~3.17) | (remote)   | ~1.00× (fix)  |
+**Multi-doc packed data** (`data/packed.pt`, pack 0 = 5 docs with
+position_id resets at each boundary):
 
-A ratio of ≥ 1.3× between `batch_ring` and the other two reliably
-demonstrates the bug. Step 1 uses a pack with only 1 doc + long EOS
-padding tail (loss ≈9.5 is the expected value for untrained token
-prediction on padding) — the CP vs cp=1 comparison is noisy there; the
-**step-0** value is the clean signal.
+| config                                | step-0 loss | ratio to cp=1      |
+|---------------------------------------|-------------|--------------------|
+| `cp=1` (baseline)                     | `3.171875`  | 1.000×             |
+| `cp=2, ring_attn_func=batch_ring`     | `5.843750`  | **1.843×** (bug)   |
+| `cp=2, ring_attn_func=varlen_llama3`  | `3.156250`  | 0.995× (fix)       |
+
+**Single-doc control** (`data/packed_single.pt`, one 1024-token doc,
+`position_ids` 0..1023 contiguous, zero resets). Every step is
+bitwise-identical across all three configs:
+
+| config                                | loss (all steps) |
+|---------------------------------------|------------------|
+| `cp=1` (baseline)                     | `3.031250`       |
+| `cp=2, ring_attn_func=batch_ring`     | `3.031250`       |
+| `cp=2, ring_attn_func=varlen_llama3`  | `3.031250`       |
+
+**Conclusion.** The bug is specific to the interaction of
+`BATCH_RING` with pre-packed sequences that contain multiple documents.
+CP itself is fine — with a single doc spanning the whole sequence,
+all three configs agree bitwise. Only when internal document boundaries
+exist does `BATCH_RING` rotate K/V across them and inflate loss ~1.8×.
 
 ## File-the-issue text
 

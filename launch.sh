@@ -11,6 +11,7 @@ set -euo pipefail
 CP=${1:-1}
 RING=${2:-}
 MAX_STEPS=${MAX_STEPS:-5}
+DATA_PATH=${DATA_PATH:-data/packed.pt}  # set to data/packed_single.pt for no-boundary control
 
 # Accelerate's ParallelismConfig defaults are read from these the first time
 # Accelerator() is constructed. Axolotl's own launcher sets them too.
@@ -22,12 +23,12 @@ export PYTHONUNBUFFERED=1
 export AXOLOTL_DO_NOT_TRACK=1
 
 if [[ "$CP" -eq 1 ]]; then
-    exec uv run python repro.py --cp 1 --max-steps "$MAX_STEPS"
+    exec uv run python repro.py --cp 1 --max-steps "$MAX_STEPS" --data "$DATA_PATH"
 else
     if [[ -z "$RING" ]]; then
         echo "usage: $0 2 <batch_ring|varlen_llama3>" >&2
         exit 2
     fi
     exec uv run torchrun --nproc-per-node="$CP" --master-port=29500 \
-        repro.py --cp "$CP" --ring "$RING" --max-steps "$MAX_STEPS"
+        repro.py --cp "$CP" --ring "$RING" --max-steps "$MAX_STEPS" --data "$DATA_PATH"
 fi
